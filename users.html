@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Users - MediSupply Hub Admin</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Sidebar (Users link active) -->
+        <nav class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fas fa-first-aid"></i>
+                    <h2>MediSupply Hub</h2>
+                </div>
+                <p>Admin Portal</p>
+            </div>
+            
+            <ul class="sidebar-menu">
+                <li><a href="dashboard.html"><i class="fas fa-tachometer-alt"></i><span>Dashboard</span></a></li>
+                <li><a href="products.html"><i class="fas fa-pills"></i><span>Products</span></a></li>
+                <li><a href="orders.html"><i class="fas fa-shopping-cart"></i><span>Orders</span></a></li>
+                <li class="active"><a href="users.html"><i class="fas fa-users"></i><span>Users</span></a></li>
+                <li><a href="#" id="logoutBtn"><i class="fas fa-sign-out-alt"></i><span>Logout</span></a></li>
+            </ul>
+            
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <i class="fas fa-user-circle"></i>
+                    <div>
+                        <strong id="userEmail">Loading...</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="main-header">
+                <div>
+                    <h1>User Management</h1>
+                    <p>View and manage registered users</p>
+                </div>
+            </header>
+
+            <!-- Search & Filters -->
+            <div class="filters">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="searchUsers" placeholder="Search by name, email, business or contact...">
+                </div>
+                <div class="filter-options">
+                    <select id="roleFilter">
+                        <option value="all">All Roles</option>
+                        <option value="user">User</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                    <select id="statusFilter">
+                        <option value="all">All Status</option>
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                        <option value="Suspended">Suspended</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Users Table -->
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Email</th>
+                            <th>Name / Business</th>
+                            <th>Contact</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Joined</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="usersTable">
+                        <tr>
+                            <td colspan="7" style="text-align: center; padding: 40px;">
+                                <i class="fas fa-spinner fa-spin"></i> Loading users...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Edit User Modal -->
+    <div id="userModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Edit User</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div id="userDetailsContent" style="padding: 24px;">
+                <!-- Form will be injected here -->
+            </div>
+        </div>
+    </div>
+
+    <div id="message"></div>
+
+    <script src="firebase-config.js"></script>
+    <script src="admin-config.js"></script>
+    <script src="auth.js"></script>
+    <script>
+        // ============================================
+        // USER MANAGEMENT PAGE - FULLY DEBUGGED
+        // ============================================
+
+        (function() {
+            "use strict";
+
+            // ---------- AUTH CHECK ----------
+            checkAuth();
+
+            // ---------- DOM ELEMENTS ----------
+            const userModal = document.getElementById('userModal');
+            const closeModal = document.querySelector('.close-modal');
+            const searchInput = document.getElementById('searchUsers');
+            const roleFilter = document.getElementById('roleFilter');
+            const statusFilter = document.getElementById('statusFilter');
+            const usersTableBody = document.getElementById('usersTable');
+            const userEmailSpan = document.getElementById('userEmail');
+
+            // ---------- LOGOUT ----------
+            document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+
+            // ---------- MODAL CLOSE ----------
+            closeModal.addEventListener('click', () => userModal.style.display = 'none');
+            window.addEventListener('click', (e) => {
+                if (e.target === userModal) userModal.style.display = 'none';
+            });
+
+            // ---------- EVENT LISTENERS FOR SEARCH/FILTER ----------
+            searchInput.addEventListener('input', loadUsers);
+            roleFilter.addEventListener('change', loadUsers);
+            statusFilter.addEventListener('change', loadUsers);
+
+            // ---------- DISPLAY CURRENT USER EMAIL ----------
+            auth.onAuthStateChanged((user) => {
+                if (user && userEmailSpan) {
+                    userEmailSpan.textContent = user.email;
+                }
+            });
+
+            // ---------- LOAD USERS (WITH FULL ERROR HANDLING) ----------
+            async function loadUsers() {
+                console.log('[loadUsers] Started');
+                
+                // Show loading state
+                usersTableBody.innerHTML = `
+                    <tr>
+                        <td colspan="7" style="text-align: center; padding: 40px;">
+                            <i class="fas fa-spinner fa-spin"></i> Loading users...
+                        </td>
+                    </tr>
+                `;
+
+                try {
+                    // 🔥 CRITICAL TEST: try to fetch any single user
+                    console.log('[loadUsers] Attempting db.collection("users").get()...');
+                    const snapshot = await db.collection('users').get();
+                    console.log(`[loadUsers] Snapshot received. Size: ${snapshot.size} documents`);
+
+                    if (snapshot.empty) {
+                        usersTableBody.innerHTML = `
+                            <tr>
+                                <td colspan="7" style="text-align: center; padding: 40px;">
+                                    <i class="fas fa-users" style="font-size: 48px; color: #cbd5e1; margin-bottom: 16px; display: block;"></i>
+                                    No users found in Firestore.
+                                </td>
+                            </tr>
+                        `;
+                        return;
+                    }
+
+                    // Convert to array and add id
+                    let users = [];
+                    snapshot.forEach(doc => {
+                        users.push({ id: doc.id, ...doc.data() });
+                    });
+                    console.log(`[loadUsers] Raw users count: ${users.length}`);
+
+                    // ---------- APPLY FILTERS ----------
+                    const roleValue = roleFilter.value;
+                    const statusValue = statusFilter.value;
+                    const searchTerm = searchInput.value.toLowerCase();
+
+                    let filteredUsers = users.filter(user => {
+                        // Role filter (default to 'user' if role field missing)
+                        const userRole = user.role || 'user';
+                        if (roleValue !== 'all' && userRole !== roleValue) return false;
+
+                        // Status filter
+                        if (statusValue !== 'all' && user.accountStatus !== statusValue) return false;
+
+                        // Search filter
+                        if (searchTerm) {
+                            const haystack = [
+                                user.email || '',
+                                user.displayName || '',
+                                user.businessName || '',
+                                user.contactPerson || '',
+                                user.phoneNumber || ''
+                            ].join(' ').toLowerCase();
+                            if (!haystack.includes(searchTerm)) return false;
+                        }
+
+                        return true;
+                    });
+
+                    console.log(`[loadUsers] After filters: ${filteredUsers.length} users`);
+
+                    // Sort by createdAt (newest first)
+                    filteredUsers.sort((a, b) => {
+                        const dateA = a.createdAt?.toDate?.() || new Date(0);
+                        const dateB = b.createdAt?.toDate?.() || new Date(0);
+                        return dateB - dateA;
+                    });
+
+                    // ---------- RENDER TABLE ----------
+                    if (filteredUsers.length === 0) {
+                        usersTableBody.innerHTML = `
+                            <tr>
+                                <td colspan="7" style="text-align: center; padding: 40px;">
+                                    No users match the current filters.
+                                </td>
+                            </tr>
+                        `;
+                        return;
+                    }
+
+                    let html = '';
+                    filteredUsers.forEach(user => {
+                        // Determine role badge
+                        const isAdminUser = user.role === 'admin' || 
+                                           (user.email && ADMIN_CONFIG.adminEmails.includes(user.email));
+                        const roleBadge = isAdminUser
+                            ? '<span style="background: #3b82f615; color: #3b82f6; padding: 4px 12px; border-radius: 100px; font-size: 12px;">Admin</span>'
+                            : '<span style="background: #64748b15; color: #64748b; padding: 4px 12px; border-radius: 100px; font-size: 12px;">User</span>';
+
+                        // Status badge with color
+                        const statusColor = user.accountStatus === 'Active' ? '#10b981' : '#ef4444';
+                        const statusBadge = `<span style="background: ${statusColor}15; color: ${statusColor}; padding: 4px 12px; border-radius: 100px; font-size: 12px;">${user.accountStatus || 'Active'}</span>`;
+
+                        // Format date
+                        const joinDate = formatDate(user.createdAt);
+
+                        // Build row
+                        html += `
+                            <tr>
+                                <td><strong>${user.email || '—'}</strong></td>
+                                <td>
+                                    <strong>${user.displayName || '—'}</strong>
+                                    ${user.businessName ?` <br><small style="color: #64748b;">${user.businessName}</small>` : ''}
+                                </td>
+                                <td>
+                                    ${user.contactPerson || '—'}
+                                    ${user.phoneNumber ?` <br><small>${user.phoneNumber}</small>` : ''}
+                                </td>
+                                <td>${roleBadge}</td>
+                                <td>${statusBadge}</td>
+                                <td>${joinDate}</td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <button onclick="editUser('${user.id}')" class="btn-sm btn-outline">
+                                            <i class="fas fa-edit"></i> Edit
+                                        </button>
+                                        ${!ADMIN_CONFIG.adminEmails.includes(user.email) ? `
+                                            <button onclick="deleteUser('${user.id}')" class="btn-sm btn-outline" style="color: #ef4444;">
+                                                <i class="fas fa-trash"></i> Delete
+                                            </button>
+                                        ` : ''}
+                                    </div>
+                                </td>
+                            </tr>
+                        `;
+                    });
+
+                    usersTableBody.innerHTML = html;
+                    console.log('[loadUsers] Table rendered successfully');
+
+                } catch (error) {
+                    console.error('[loadUsers] ❌ CRITICAL ERROR:', error);
+                    usersTableBody.innerHTML = `
+                        <tr>
+                            <td colspan="7" style="text-align: center; color: #ef4444; padding: 40px;">
+                                <strong>Error loading users</strong><br>
+                                ${error.message}<br><br>
+                                <small>Check console (F12) for details.</small>
+                            </td>
+                        </tr>
+                    `;
+                    
+                    // Also display a message bo
+                    showMessage(`Firestore error:${error.message}`, 'error');
+                }
+            }
+
+            // ---------- EDIT USER (OPEN MODAL) ----------
+            window.editUser = async function(userId) {
+                try {
+                    const doc = await db.collection('users').doc(userId).get();
+                    if (!doc.exists) {
+                        showMessage('User not found', 'error');
+                        return;
+                    }
+                    const user = doc.data();
+
+                    const content = `
+                        <form id="editUserForm">
+                            <div style="display: grid; gap: 20px;">
+                                <div class="form-group">
+                                    <label>Email (cannot change)</label>
+                                    <input type="email" value="${user.email || ''}" class="form-control" readonly disabled style="background: #f1f5f9;">
+                                </div>
+                                <div class="form-group">
+                                    <label>Display Name</label>
+                                    <input type="text" id="editDisplayName" value="${user.displayName || ''}" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label>Business Name</label>
+                                    <input type="text" id="editBusinessName" value="${user.businessName || ''}" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label>Contact Person</label>
+                                    <input type="text" id="editContactPerson" value="${user.contactPerson || ''}" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label>Phone Number</label>
+                                    <input type="tel" id="editPhone" value="${user.phoneNumber || ''}" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label>Role</label>
+                                    <select id="editRole" class="form-control">
+                                        <option value="user" ${user.role === 'user' ? 'selected' : ''}>User</option>
+                                        <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Admin</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Account Status</label>
+                                    <select id="editAccountStatus" class="form-control">
+                                        <option value="Active" ${user.accountStatus === 'Active' ? 'selected' : ''}>Active</option>
+                                        <option value="Inactive" ${user.accountStatus === 'Inactive' ? 'selected' : ''}>Inactive</option>
+                                        <option value="Suspended" ${user.accountStatus === 'Suspended' ? 'selected' : ''}>Suspended</option>
+                                    </select>
+                                </div>
+                                <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px;">
+                                    <button type="button" onclick="saveUser('${userId}')" class="btn btn-primary">
+                                        <i class="fas fa-save"></i> Save Changes
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" onclick="closeUserModal()">Cancel</button>
+                                </div>
+                            </div>
+                        </form>
+                    `;
+
+                    document.getElementById('userDetailsContent').innerHTML = content;
+                    userModal.style.display = 'flex';
+                } catch (error) {
+                    console.error('Edit error:', error);
+                    showMessage('Error loading user details: ' + error.message, 'error');
+                }
+            };
+
+            // ---------- SAVE USER ----------
+            window.saveUser = async function(userId) {
+                try {
+                    const updates = {
+                        displayName: document.getElementById('editDisplayName').value.trim() || '',
+                        businessName: document.getElementById('editBusinessName').value.trim() || '',
+                        contactPerson: document.getElementById('editContactPerson').value.trim() || '',
+                        phoneNumber: document.getElementById('editPhone').value.trim() || '',
+                        role: document.getElementById('editRole').value,
+                        accountStatus: document.getElementById('editAccountStatus').value,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    };
+
+                    await db.collection('users').doc(userId).update(updates);
+                    showMessage('User updated successfully', 'success');
+                    userModal.style.display = 'none';
+                    loadUsers(); // refresh table
+                } catch (error) {
+                    console.error('Save error:', error);
+                    showMessage('Error saving user: ' + error.message, 'error');
+                }
+            };
+
+            // ---------- DELETE USER ----------
+            window.deleteUser = async function(userId) {
+                if (!confirm('⚠️ Permanently delete this user? This action cannot be undone.')) return;
+                try {
+                    await db.collection('users').doc(userId).delete();
+                    showMessage('User deleted successfully', 'success');
+                    loadUsers();
+                } catch (error) {
+                    console.error('Delete error:', error);
+                    showMessage('Error deleting user: ' + error.message, 'error');
+                }
+            };
+
+            // ---------- CLOSE MODAL ----------
+            window.closeUserModal = function() {
+                userModal.style.display = 'none';
+            };
+
+            // ---------- INITIAL LOAD ----------
+            document.addEventListener('DOMContentLoaded', loadUsers);
+
+        })();
+    </script>
+</body>
+</html>

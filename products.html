@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products - MediSupply Hub Admin</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Sidebar -->
+        <nav class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fas fa-first-aid"></i>
+                    <h2>MediSupply Hub</h2>
+                </div>
+                <p>Admin Portal</p>
+            </div>
+            
+            <ul class="sidebar-menu">
+                <li>
+                    <a href="dashboard.html">
+                        <i class="fas fa-tachometer-alt"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                <li class="active">
+                    <a href="products.html">
+                        <i class="fas fa-pills"></i>
+                        <span>Products</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="orders.html">
+                        <i class="fas fa-shopping-cart"></i>
+                        <span>Orders</span>
+                    </a>
+                </li>
+
+<li><a href="users.html"><i class="fas fa-users"></i><span>Users</span></a></li>
+
+                <li>
+                    <a href="#" id="logoutBtn">
+                        <i class="fas fa-sign-out-alt"></i>
+                        <span>Logout</span>
+                    </a>
+                </li>
+            </ul>
+            
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <i class="fas fa-user-circle"></i>
+                    <div>
+                        <strong id="userEmail">Loading...</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="main-header">
+                <div>
+                    <h1>Product Management</h1>
+                    <p>Manage medical supplies inventory</p>
+                </div>
+                <button class="btn btn-primary" id="addProductBtn" style="width: auto;">
+                    <i class="fas fa-plus"></i> Add New Product
+                </button>
+            </header>
+
+            <!-- Filters -->
+            <div class="filters">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="searchProducts" placeholder="Search products by name or supplier...">
+                </div>
+                <div class="filter-options">
+                    <select id="categoryFilter">
+                        <option value="all">All Categories</option>
+                        <option value="medical-consumables">Medical Consumables</option>
+                        <option value="drugs-medications">Drugs & Medications</option>
+                        <option value="medical-equipment">Medical Equipment</option>
+                    </select>
+                    <select id="stockFilter">
+                        <option value="all">All Stock Status</option>
+                        <option value="inStock">In Stock</option>
+                        <option value="outOfStock">Out of Stock</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Products Table -->
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Category</th>
+                            <th>Subcategory</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="productsTable">
+                        <tr>
+                            <td colspan="7" style="text-align: center; padding: 40px;">
+                                <i class="fas fa-spinner fa-spin"></i> Loading products...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Product Modal -->
+    <div id="productModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Add New Product</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <form id="productForm" style="padding: 24px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="productName">Product Name *</label>
+                        <input type="text" id="productName" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productCategory">Main Category *</label>
+                        <select id="productCategory" required onchange="updateSubcategories()">
+                            <option value="">Select Category</option>
+                            <option value="medical-consumables">Medical Consumables</option>
+                            <option value="drugs-medications">Drugs & Medications</option>
+                            <option value="medical-equipment">Medical Equipment</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="productSubcategory">Subcategory *</label>
+                        <select id="productSubcategory" required>
+                            <option value="">Select Subcategory</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="productSupplier">Supplier</label>
+                        <input type="text" id="productSupplier" placeholder="Supplier name">
+                    </div>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="productPrice">Price (₦) *</label>
+                        <input type="number" id="productPrice" step="0.01" min="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productStock">Stock Quantity *</label>
+                        <input type="number" id="productStock" min="0" required>
+                    </div>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="productUnit">Unit</label>
+                        <input type="text" id="productUnit" placeholder="e.g., Pack, Box, Piece">
+                    </div>
+                    <div class="form-group">
+                        <label for="productMinStock">Min Stock Alert</label>
+                        <input type="number" id="productMinStock" min="0" placeholder="Low stock threshold">
+                    </div>
+                </div>
+                
+                <div class="form-group" style="margin-bottom: 20px;">
+                    <label for="productDescription">Description</label>
+                    <textarea id="productDescription" rows="3" style="width: 100%; padding: 12px; border: 2px solid #e2e8f0; border-radius: 8px;"></textarea>
+                </div>
+                
+                <div class="form-group" style="margin-bottom: 20px;">
+                    <label for="productImage">Product Image</label>
+                    <input type="file" id="productImage" accept="image/*" style="width: 100%; padding: 8px;">
+                    <div id="imagePreview" style="margin-top: 10px;"></div>
+                </div>
+                
+                <div class="form-group" style="margin-bottom: 20px;">
+                    <label style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="productInStock" checked>
+                        <span>Product is in stock</span>
+                    </label>
+                </div>
+                
+                <div class="form-group" style="margin-bottom: 20px;">
+                    <label style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="productIsActive" checked>
+                        <span>Product is active (visible to customers)</span>
+                    </label>
+                </div>
+                
+                <input type="hidden" id="productId">
+                
+                <div style="display: flex; gap: 12px; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary close-modal" style="width: auto;">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary" style="width: auto;">
+                        <i class="fas fa-save"></i> Save Product
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="message"></div>
+
+    <script src="firebase-config.js"></script>
+    <script src="admin-config.js"></script>
+    <script src="auth.js"></script>
+    <script>
+        // Check authentication
+        checkAuth();
+        
+        // Elements
+        const modal = document.getElementById('productModal');
+        const addProductBtn = document.getElementById('addProductBtn');
+        const productForm = document.getElementById('productForm');
+        const closeButtons = document.querySelectorAll('.close-modal');
+        const searchInput = document.getElementById('searchProducts');
+        const stockFilter = document.getElementById('stockFilter');
+        const categoryFilter = document.getElementById('categoryFilter');
+        
+        // Logout button
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        
+        // Open modal for adding product
+        addProductBtn.addEventListener('click', () => {
+            openProductModal();
+        });
+        
+        // Close modal
+        closeButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                modal.style.display = 'none';
+            });
+        });
+        
+        // Close modal on outside click
+        window.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                modal.style.display = 'none';
+            }
+        });
+        
+        // Image preview
+        document.getElementById('productImage').addEventListener('change', function(e) {
+            const preview = document.getElementById('imagePreview');
+            preview.innerHTML = '';
+            
+            if (this.files && this.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.createElement('img');
+                    img.src = e.target.result;
+                    img.style.width = '100px';
+                    img.style.height = '100px';
+                    img.style.objectFit = 'cover';
+                    img.style.borderRadius = '8px';
+                    preview.appendChild(img);
+                }
+                reader.readAsDataURL(this.files[0]);
+            }
+        });
+        
+        // Search and filter
+        searchInput.addEventListener('input', loadProducts);
+        stockFilter.addEventListener('change', loadProducts);
+        categoryFilter.addEventListener('change', loadProducts);
+        
+        // Form submission
+        productForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await saveProduct();
+        });
+        
+        // Update subcategories when category changes
+        function updateSubcategories() {
+            const categoryId = document.getElementById('productCategory').value;
+            const subcategorySelect = document.getElementById('productSubcategory');
+            
+            subcategorySelect.innerHTML = '<option value="">Select Subcategory</option>';
+            
+            if (categoryId) {
+                const category = ADMIN_CONFIG.productCategories.find(cat => cat.id === categoryId);
+                if (category && category.subcategories) {
+                    category.subcategories.forEach(sub => {
+                        const option = document.createElement('option');
+                        option.value = sub.id;
+                        option.textContent = sub.name;
+                        subcategorySelect.appendChild(option);
+                    });
+                }
+            }
+        }
+        
+        // Load products on page load
+        document.addEventListener('DOMContentLoaded', loadProducts);
+        
+        // Load products function
+        async function loadProducts() {
+            try {
+                let query = db.collection('products');
+                
+                const searchValue = searchInput.value.toLowerCase();
+                const stockValue = stockFilter.value;
+                const categoryValue = categoryFilter.value;
+                
+                const snapshot = await query.get();
+                const productsTable = document.getElementById('productsTable');
+                productsTable.innerHTML = '';
+                
+                if (snapshot.empty) {
+                    productsTable.innerHTML = `
+                        <tr>
+                            <td colspan="7" style="text-align: center; padding: 40px;">
+                                <i class="fas fa-box-open" style="font-size: 48px; color: #cbd5e1; margin-bottom: 16px; display: block;"></i>
+                                No products found. Add your first product!
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+                
+                let products = [];
+                snapshot.forEach(doc => {
+                    const product = {
+                        id: doc.id,
+                        ...doc.data()
+                    };
+                    
+                    // Apply filters
+                    if (stockValue === 'inStock' && (!product.inStock && product.stock <= 0)) return;
+                    if (stockValue === 'outOfStock' && (product.inStock || product.stock > 0)) return;
+                    if (categoryValue !== 'all' && product.category !== categoryValue) return;
+                    if (searchValue && !product.name.toLowerCase().includes(searchValue) && 
+                        !product.supplier?.toLowerCase().includes(searchValue)) return;
+                    
+                    products.push(product);
+                });
+                
+                // Sort by name
+                products.sort((a, b) => a.name.localeCompare(b.name));
+                
+                // Display products
+                products.forEach(product => {
+                    const stockPercentage = Math.min((product.stock || 0) * 2, 100);
+                    const status = (product.inStock && (product.stock || 0) > 0) ? 'In Stock' : 'Out of Stock';
+                    const statusColor = (product.inStock && (product.stock || 0) > 0) ? '#10B981' : '#EF4444';
+                    const categoryName = getCategoryName(product.category);
+                    const subcategoryName = getSubcategoryName(product.category, product.subcategoryId);
+                    
+                    const row = `
+                        <tr>
+                            <td>
+                                <div style="display: flex; align-items: center; gap: 12px;">
+                                    <div style="width: 40px; height: 40px; background: #f1f5f9; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #64748b;">
+                                        ${product.imageUrl ? 
+                                            `<img src="${product.imageUrl}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 6px;">` :
+                                           ` <i class="fas fa-pills"></i>`
+                                        }
+                                    </div>
+                                    <div>
+                                        <strong>${product.name}</strong>
+                                        <div style="font-size: 12px; color: #64748b;">
+                                            ${product.description ? product.description.substring(0, 50) + '...' : 'No description'}
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span style="background: #f1f5f9; color: #475569; padding: 4px 12px; border-radius: 20px; font-size: 12px;">
+                                    ${categoryName}
+                                </span>
+                            </td>
+                            <td>
+                                <span style="background: #e0f2fe; color: #0369a1; padding: 4px 12px; border-radius: 20px; font-size: 12px;">
+                                    ${subcategoryName}
+                                </span>
+                            </td>
+                            <td>
+                                <strong>₦${(product.price || 0).toLocaleString()}</strong>
+                                <div style="font-size: 12px; color: #64748b;">
+                                    ${product.unit || 'unit'}
+                                </div>
+                            </td>
+                            <td>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <div style="width: 60px; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden;">
+                                        <div style="width: ${stockPercentage}%; height: 100%; background: ${stockPercentage > 20 ? '#10B981' : '#F59E0B'};"></div>
+                                    </div>
+                                    <span>${product.stock || 0}</span>
+                                </div>
+                            </td>
+                            <td>
+                                <span style="background: ${statusColor}15; color: ${statusColor}; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;">
+                                    ${status}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button onclick="editProduct('${product.id}')" class="btn-sm btn-outline">
+                                        <i class="fas fa-edit"></i> Edit
+                                    </button>
+                                    <button onclick="deleteProduct('${product.id}')" class="btn-sm btn-danger">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                    productsTable.innerHTML += row;
+                });
+                
+            } catch (error) {
+                console.error("Error loading products:", error);
+                document.getElementById('productsTable').innerHTML = `
+                    <tr>
+                        <td colspan="7" style="text-align: center; color: #ef4444; padding: 40px;">
+                            Error loading products: ${error.message}
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+        
+        // Open product modal
+        function openProductModal(productId = null) {
+            const form = document.getElementById('productForm');
+            form.reset();
+            
+            const modalTitle = document.getElementById('modalTitle');
+            const imagePreview = document.getElementById('imagePreview');
+            imagePreview.innerHTML = '';
+            
+            if (productId) {
+                modalTitle.textContent = 'Edit Product';
+                loadProductData(productId);
+            } else {
+                modalTitle.textContent = 'Add New Product';
+                document.getElementById('productId').value = '';
+                document.getElementById('productInStock').checked = true;
+                document.getElementById('productIsActive').checked = true;
+            }
+            
+            modal.style.display = 'flex';
+        }
+        
+        // Load product data for editing
+        async function loadProductData(productId) {
+            try {
+                const doc = await db.collection('products').doc(productId).get();
+                if (doc.exists) {
+                    const product = doc.data();
+                    
+                    document.getElementById('productId').value = productId;
+                    document.getElementById('productName').value = product.name || '';
+                    document.getElementById('productCategory').value = product.category || '';
+                    updateSubcategories(); // Populate subcategories
+                    
+                    // Set subcategory after a short delay to ensure dropdown is populated
+                    setTimeout(() => {
+                        document.getElementById('productSubcategory').value = product.subcategoryId || '';
+                    }, 100);
+                    
+                    document.getElementById('productPrice').value = product.price || '';
+                    document.getElementById('productStock').value = product.stock || 0;
+                    document.getElementById('productUnit').value = product.unit || '';
+                    document.getElementById('productSupplier').value = product.supplier || '';
+                    document.getElementById('productMinStock').value = product.minStock || '';
+                    document.getElementById('productDescription').value = product.description || '';
+                    document.getElementById('productInStock').checked = product.inStock !== false;
+                    document.getElementById('productIsActive').checked = product.isActive !== false;
+                    
+                    if (product.imageUrl) {
+                        const img = document.createElement('img');
+                        img.src = product.imageUrl;
+                        img.style.width = '100px';
+                        img.style.height = '100px';
+                        img.style.objectFit = 'cover';
+                        img.style.borderRadius = '8px';
+                        document.getElementById('imagePreview').appendChild(img);
+                    }
+                }
+            } catch (error) {
+                console.error("Error loading product data:", error);
+                showMessage("Error loading product data: " + error.message, "error");
+            }
+        }
+        
+        // Save product
+        async function saveProduct() {
+            const productId = document.getElementById('productId').value;
+            const imageFile = document.getElementById('productImage').files[0];
+            
+            try {
+                let imageUrl = '';
+                
+                // Upload image if selected
+                if (imageFile) {
+                    const storageRef = storage.ref();
+                    const imageRef = storageRef.child(`products/${Date.now()}_${imageFile.name}`);
+                    await imageRef.put(imageFile);
+                    imageUrl = await imageRef.getDownloadURL();
+                }
+                
+                const productData = {
+                    name: document.getElementById('productName').value,
+                    category: document.getElementById('productCategory').value,
+                    subcategoryId: document.getElementById('productSubcategory').value,
+                    price: parseFloat(document.getElementById('productPrice').value),
+                    stock: parseInt(document.getElementById('productStock').value),
+                    unit: document.getElementById('productUnit').value || '',
+                    supplier: document.getElementById('productSupplier').value || '',
+                    minStock: document.getElementById('productMinStock').value ? parseInt(document.getElementById('productMinStock').value) : null,
+                    description: document.getElementById('productDescription').value,
+                    inStock: document.getElementById('productInStock').checked,
+                    isActive: document.getElementById('productIsActive').checked,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                };
+                
+                // Add image URL if uploaded
+                if (imageUrl) {
+                    productData.imageUrl = imageUrl;
+                }
+                
+                if (productId) {
+                    // Update existing product
+                    await db.collection('products').doc(productId).update(productData);
+                    showMessage("Product updated successfully!", "success");
+                } else {
+                    // Add new product
+                    productData.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                    await db.collection('products').add(productData);
+                    showMessage("Product added successfully!", "success");
+                }
+                
+                modal.style.display = 'none';
+                loadProducts();
+                
+            } catch (error) {
+                console.error("Error saving product:", error);
+                showMessage("Error saving product: " + error.message, "error");
+            }
+        }
+        
+        // Delete product
+        async function deleteProduct(productId) {
+            if (confirm("Are you sure you want to delete this product?")) {
+                try {
+                    await db.collection('products').doc(productId).delete();
+                    showMessage("Product deleted successfully!", "success");
+                    loadProducts();
+                } catch (error) {
+                    console.error("Error deleting product:", error);
+                    showMessage("Error deleting product: " + error.message, "error");
+                }
+            }
+        }
+        
+        // Make functions available globally
+        window.editProduct = openProductModal;
+        window.deleteProduct = deleteProduct;
+        window.updateSubcategories = updateSubcategories;
+    </script>
+</body>
+</html>

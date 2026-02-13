@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orders - MediSupply Hub Admin</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Sidebar -->
+        <nav class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fas fa-first-aid"></i>
+                    <h2>MediSupply Hub</h2>
+                </div>
+                <p>Admin Portal</p>
+            </div>
+            
+            <ul class="sidebar-menu">
+                <li>
+                    <a href="dashboard.html">
+                        <i class="fas fa-tachometer-alt"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="products.html">
+                        <i class="fas fa-pills"></i>
+                        <span>Products</span>
+                    </a>
+                </li>
+                <li class="active">
+                    <a href="orders.html">
+                        <i class="fas fa-shopping-cart"></i>
+                        <span>Orders</span>
+                    </a>
+                </li>
+
+<li><a href="users.html"><i class="fas fa-users"></i><span>Users</span></a></li>
+
+                <li>
+                    <a href="#" id="logoutBtn">
+                        <i class="fas fa-sign-out-alt"></i>
+                        <span>Logout</span>
+                    </a>
+                </li>
+            </ul>
+            
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <i class="fas fa-user-circle"></i>
+                    <div>
+                        <strong id="userEmail">Loading...</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="main-header">
+                <div>
+                    <h1>Order Management</h1>
+                    <p>View and process customer orders</p>
+                </div>
+            </header>
+
+            <!-- Filters -->
+            <div class="filters">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="searchOrders" placeholder="Search by order ID, customer name, or email...">
+                </div>
+                <div class="filter-options">
+                    <select id="statusFilter">
+                        <option value="all">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="pending_payment">Pending Payment</option>
+                        <option value="processing">Processing</option>
+                        <option value="delivered">Delivered</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                    <select id="dateFilter">
+                        <option value="all">All Time</option>
+                        <option value="today">Today</option>
+                        <option value="week">This Week</option>
+                        <option value="month">This Month</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Orders Table -->
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Customer</th>
+                            <th>Date</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th>Delivery</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ordersTable">
+                        <tr>
+                            <td colspan="7" style="text-align: center; padding: 40px;">
+                                <i class="fas fa-spinner fa-spin"></i> Loading orders...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Order Details Modal -->
+    <div id="orderModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="orderModalTitle">Order Details</h2>
+                <button class="close-order-modal">&times;</button>
+            </div>
+            <div id="orderDetailsContent" style="padding: 24px; max-height: 70vh; overflow-y: auto;">
+                <!-- Order details will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <div id="message"></div>
+
+    <script src="firebase-config.js"></script>
+    <script src="admin-config.js"></script>
+    <script src="auth.js"></script>
+    <script>
+        // Check authentication
+        checkAuth();
+        
+        // Elements
+        const orderModal = document.getElementById('orderModal');
+        const closeOrderModal = document.querySelector('.close-order-modal');
+        const searchInput = document.getElementById('searchOrders');
+        const statusFilter = document.getElementById('statusFilter');
+        const dateFilter = document.getElementById('dateFilter');
+        
+        // Logout button
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+        
+        // Close order modal
+        closeOrderModal.addEventListener('click', () => {
+            orderModal.style.display = 'none';
+        });
+        
+        // Close modal on outside click
+        window.addEventListener('click', (e) => {
+            if (e.target === orderModal) {
+                orderModal.style.display = 'none';
+            }
+        });
+        
+        // Search and filter
+        searchInput.addEventListener('input', loadOrders);
+        statusFilter.addEventListener('change', loadOrders);
+        dateFilter.addEventListener('change', loadOrders);
+        
+        // Load orders on page load
+        document.addEventListener('DOMContentLoaded', loadOrders);
+        
+        // Load orders function - FIXED
+        async function loadOrders() {
+            try {
+                let query = db.collection('orders');
+                
+                const searchValue = searchInput.value.toLowerCase();
+                const statusValue = statusFilter.value;
+                const dateValue = dateFilter.value;
+                
+                // Get orders - using simple get() without orderBy to avoid index issues
+                const snapshot = await query.get();
+                const ordersTable = document.getElementById('ordersTable');
+                ordersTable.innerHTML = '';
+                
+                if (snapshot.empty) {
+                    ordersTable.innerHTML = `
+                        <tr>
+                            <td colspan="7" style="text-align: center; padding: 40px;">
+                                <i class="fas fa-shopping-cart" style="font-size: 48px; color: #cbd5e1; margin-bottom: 16px; display: block;"></i>
+                                No orders found
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+                
+                let orders = [];
+                snapshot.forEach(doc => {
+                    const order = {
+                        id: doc.id,
+                        ...doc.data()
+                    };
+                    
+                    // Apply status filter
+                    if (statusValue !== 'all' && order.status !== statusValue) return;
+                    
+                    // Apply date filter
+                    if (dateValue !== 'all') {
+                        const orderDate = order.createdAt ? 
+                            (order.createdAt.toDate ? order.createdAt.toDate() : new Date(order.createdAt)) : 
+                            new Date();
+                        const today = new Date();
+                        let startDate = new Date();
+                        
+                        switch (dateValue) {
+                            case 'today':
+                                startDate.setHours(0, 0, 0, 0);
+                                break;
+                            case 'week':
+                                startDate.setDate(today.getDate() - 7);
+                                startDate.setHours(0, 0, 0, 0);
+                                break;
+                            case 'month':
+                                startDate.setMonth(today.getMonth() - 1);
+                                startDate.setHours(0, 0, 0, 0);
+                                break;
+                        }
+                        
+                        if (orderDate < startDate) return;
+                    }
+                    
+                    // Apply search filter
+                    if (searchValue) {
+                        const searchIn = [
+                            order.orderId || '',
+                            order.userName || '',
+                            order.userEmail || '',
+                            order.facilityAddress || '',
+                            order.phoneNumber || ''
+                        ].join(' ').toLowerCase();
+                        
+                        if (!searchIn.includes(searchValue)) return;
+                    }
+                    
+                    orders.push(order);
+                });
+                
+                // Sort by date (newest first)
+                orders.sort((a, b) => {
+                    const dateA = a.createdAt ? 
+                        (a.createdAt.toDate ? a.createdAt.toDate() : new Date(a.createdAt)) : 
+                        new Date(0);
+                    const dateB = b.createdAt ? 
+                        (b.createdAt.toDate ? b.createdAt.toDate() : new Date(b.createdAt)) : 
+                        new Date(0);
+                    return dateB - dateA;
+                });
+                
+                // Display orders
+                orders.forEach(order => {
+                    const orderId = order.orderId || order.id.substring(0, 8);
+                    const statusColor = getStatusColor(order.status);
+                    const userName = order.userName || order.userEmail || 'Customer';
+                    const totalAmount = order.total || order.totalAmount || 0;
+                    const deliveryType = order.deliveryType || order.deliveryOption || 'Pickup';
+                    
+                    const row = `
+                        <tr>
+                            <td>
+                                <strong>#${orderId}</strong>
+                            </td>
+                            <td>
+                                <div>
+                                    <strong>${userName}</strong>
+                                    <div style="font-size: 12px; color: #64748b;">
+                                        ${order.userEmail || ''}
+                                        ${order.phoneNumber ? `<br>${order.phoneNumber}` : ''}
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                ${formatDate(order.createdAt)}
+                            </td>
+                            <td>
+                                <strong>₦${formatCurrency(totalAmount)}</strong>
+                                <div style="font-size: 12px; color: #64748b;">
+                                    ${order.items?.length || 0} items
+                                </div>
+                            </td>
+                            <td>
+                                <span class="status-badge" style="background: ${statusColor}15; color: ${statusColor};">
+                                    ${order.status || 'pending'}
+                                </span>
+                                <div style="font-size: 12px; color: #64748b; margin-top: 4px;">
+                                    ${order.paymentStatus || 'Payment pending'}
+                                </div>
+                            </td>
+                            <td>
+                                <span style="font-size: 12px; color: #64748b;">
+                                    ${deliveryType}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button onclick="viewOrderDetails('${order.id}')" class="btn-sm btn-outline">
+                                        <i class="fas fa-eye"></i> View
+                                    </button>
+                                    <select onchange="updateOrderStatus('${order.id}', this.value)" style="padding: 4px 8px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 12px;">
+                                        <option value="">Update Status</option>
+                                        <option value="pending" ${order.status === 'pending' ? 'selected' : ''}>Pending</option>
+                                        <option value="pending_payment" ${order.status === 'pending_payment' ? 'selected' : ''}>Pending Payment</option>
+                                        <option value="processing" ${order.status === 'processing' ? 'selected' : ''}>Processing</option>
+                                        <option value="delivered" ${order.status === 'delivered' ? 'selected' : ''}>Delivered</option>
+                                        <option value="cancelled" ${order.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>
+                                    </select>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                    ordersTable.innerHTML += row;
+                });
+                
+            } catch (error) {
+                console.error("Error loading orders:", error);
+                document.getElementById('ordersTable').innerHTML = `
+                    <tr>
+                        <td colspan="7" style="text-align: center; color: #ef4444; padding: 40px;">
+                            Error loading orders: ${error.message}
+                            <br><br>
+                            <small>Check Firebase console for details</small>
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+        
+        // View order details
+        async function viewOrderDetails(orderId) {
+            try {
+                const doc = await db.collection('orders').doc(orderId).get();
+                if (doc.exists) {
+                    const order = doc.data();
+                    const orderIdDisplay = order.orderId || orderId;
+                    const statusColor = getStatusColor(order.status);
+                    
+                    let itemsHtml = '';
+                    if (order.items && order.items.length > 0) {
+                        order.items.forEach((item, index) => {
+                            const itemTotal = (item.price || 0) * (item.quantity || 1);
+                            itemsHtml += `
+                                <div style="background: #f8fafc; padding: 12px; border-radius: 8px; margin-bottom: 8px;">
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <div>
+                                            <strong>${item.name || 'Product'}</strong>
+                                            <div style="font-size: 12px; color: #64748b;">
+                                                ${item.supplier || ''} • ${item.unit || 'unit'} • Qty: ${item.quantity || 1}
+                                            </div>
+                                        </div>
+                                        <div style="text-align: right;">
+                                            <div>₦${(item.price || 0).toLocaleString()} × ${item.quantity || 1}</div>
+                                            <strong>₦${itemTotal.toLocaleString()}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                    }
+                    
+                    const content = `
+                        <div style="display: grid; gap: 20px;">
+                            <!-- Order Summary -->
+                            <div style="background: #f8fafc; padding: 20px; border-radius: 8px;">
+                                <h3 style="margin-bottom: 16px; color: #1e293b;">Order Summary</h3>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Order ID</div>
+                                        <strong>#${orderIdDisplay}</strong>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Date</div>
+                                        <strong>${formatDate(order.createdAt)}</strong>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Status</div>
+                                        <span class="status-badge" style="background: ${statusColor}15; color: ${statusColor};">
+                                            ${order.status || 'pending'}
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Payment</div>
+                                        <strong>${order.paymentStatus || 'Pending'}</strong>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Customer Information -->
+                            <div style="background: #f8fafc; padding: 20px; border-radius: 8px;">
+                                <h3 style="margin-bottom: 16px; color: #1e293b;">Customer Information</h3>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Name</div>
+                                        <strong>${order.userName || 'N/A'}</strong>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Email</div>
+                                        <strong>${order.userEmail || 'N/A'}</strong>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Phone</div>
+                                        <strong>${order.phoneNumber || 'N/A'}</strong>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 12px; color: #64748b;">Delivery</div>
+                                        <strong>${order.deliveryOption || order.deliveryType || 'N/A'}</strong>
+                                    </div>
+                                </div>
+                                ${order.facilityAddress ? `
+                                    <div style="margin-top: 12px;">
+                                        <div style="font-size: 12px; color: #64748b;">Facility Address</div>
+                                        <strong>${order.facilityAddress}</strong>
+                                    </div>
+                                ` : ''}
+                                ${order.additionalNotes ? `
+                                    <div style="margin-top: 12px;">
+                                        <div style="font-size: 12px; color: #64748b;">Additional Notes</div>
+                                        <strong>${order.additionalNotes}</strong>
+                                    </div>
+                                ` : ''}
+                            </div>
+                            
+                            <!-- Order Items -->
+                            <div style="background: #f8fafc; padding: 20px; border-radius: 8px;">
+                                <h3 style="margin-bottom: 16px; color: #1e293b;">Order Items (${order.items?.length || 0})</h3>
+                                ${itemsHtml || '<p>No items found</p>'}
+                            </div>
+                            
+                            <!-- Order Totals -->
+                            <div style="background: #f8fafc; padding: 20px; border-radius: 8px;">
+                                <h3 style="margin-bottom: 16px; color: #1e293b;">Order Totals</h3>
+                                <div style="display: grid; gap: 8px;">
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span>Subtotal</span>
+                                        <strong>₦${(order.subtotal || 0).toLocaleString()}</strong>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span>Shipping Fee</span>
+                                        <strong>₦${(order.shippingFee || 0).toLocaleString()}</strong>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 18px;">
+                                        <span>Total</span>
+                                        <strong>₦${(order.total || 0).toLocaleString()}</strong>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Order Actions -->
+                            <div style="display: flex; gap: 12px; justify-content: flex-end;">
+                                <button onclick="updateOrderStatus('${orderId}', 'processing')" class="btn btn-primary" style="width: auto;">
+                                    <i class="fas fa-cogs"></i> Mark as Processing
+                                </button>
+                                <button onclick="updateOrderStatus('${orderId}', 'delivered')" class="btn btn-success" style="width: auto;">
+                                    <i class="fas fa-check"></i> Mark as Delivered
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    
+                    document.getElementById('orderModalTitle').textContent = `Order #${orderIdDisplay}`;
+                    document.getElementById('orderDetailsContent').innerHTML = content;
+                    orderModal.style.display = 'flex';
+                }
+            } catch (error) {
+                console.error("Error loading order details:", error);
+                showMessage("Error loading order details: " + error.message, "error");
+            }
+        }
+        
+        // Update order status
+        async function updateOrderStatus(orderId, newStatus) {
+            if (!newStatus || newStatus === '') return;
+            
+            if (confirm(`Change order status to "${newStatus}"?`)) {
+                try {
+                    await db.collection('orders').doc(orderId).update({
+                        status: newStatus,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    
+                    showMessage(`Order status updated to "${newStatus}"`, "success");
+                    loadOrders();
+                    
+                    // Close modal if open
+                    orderModal.style.display = 'none';
+                } catch (error) {
+                    console.error("Error updating order status:", error);
+                    showMessage("Error updating order status: " + error.message, "error");
+                }
+            }
+        }
+        
+        // Make functions available globally
+        window.viewOrderDetails = viewOrderDetails;
+        window.updateOrderStatus = updateOrderStatus;
+    </script>
+</body>
+</html>

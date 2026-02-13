@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - MediSupply Hub Admin</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Sidebar -->
+        <nav class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fas fa-first-aid"></i>
+                    <h2>MediSupply Hub</h2>
+                </div>
+                <p>Admin Portal</p>
+            </div>
+            
+            <ul class="sidebar-menu">
+                <li class="active">
+                    <a href="dashboard.html">
+                        <i class="fas fa-tachometer-alt"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="products.html">
+                        <i class="fas fa-pills"></i>
+                        <span>Products</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="orders.html">
+                        <i class="fas fa-shopping-cart"></i>
+                        <span>Orders</span>
+                        <span id="pendingOrdersBadge" class="badge">0</span>
+                    </a>
+                </li>
+
+<li><a href="users.html"><i class="fas fa-users"></i><span>Users</span></a></li>
+
+
+                <li>
+                    <a href="#" id="logoutBtn">
+                        <i class="fas fa-sign-out-alt"></i>
+                        <span>Logout</span>
+                    </a>
+                </li>
+
+
+
+            </ul>
+            
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <i class="fas fa-user-circle"></i>
+                    <div>
+                        <strong id="userEmail">Loading...</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="main-header">
+                <h1>Dashboard Overview</h1>
+                <div class="date-display">
+                    <i class="far fa-calendar"></i>
+                    <span id="currentDate"></span>
+                </div>
+            </header>
+
+            <!-- Stats -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #e0f2fe; color: #0284c7;">
+                        <i class="fas fa-pills"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h3 id="totalProducts">0</h3>
+                        <p>Total Products</p>
+                    </div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #dcfce7; color: #16a34a;">
+                        <i class="fas fa-box"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h3 id="inStockProducts">0</h3>
+                        <p>In Stock</p>
+                    </div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #fef3c7; color: #d97706;">
+                        <i class="fas fa-shopping-cart"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h3 id="totalOrders">0</h3>
+                        <p>Total Orders</p>
+                    </div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #fee2e2; color: #dc2626;">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h3 id="pendingOrders">0</h3>
+                        <p>Pending Orders</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Orders -->
+            <div class="recent-orders">
+                <div class="main-header" style="border: none; margin-bottom: 16px;">
+                    <h2>Recent Orders</h2>
+                    <a href="orders.html" style="color: #3b82f6; text-decoration: none; font-weight: 500;">
+                        View All <i class="fas fa-arrow-right"></i>
+                    </a>
+                </div>
+                
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Order ID</th>
+                                <th>Customer</th>
+                                <th>Date</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recentOrdersTable">
+                            <tr>
+                                <td colspan="6" style="text-align: center; padding: 40px;">
+                                    <i class="fas fa-spinner fa-spin"></i> Loading orders...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="message"></div>
+
+    <script src="firebase-config.js"></script>
+    <script src="admin-config.js"></script>
+    <script src="auth.js"></script>
+    <script>
+        // Check authentication
+        checkAuth();
+        
+        // Set current date
+        document.getElementById('currentDate').textContent = new Date().toLocaleDateString('en-US', {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        });
+
+        // Logout button
+        document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+
+        // Load dashboard data
+        async function loadDashboardData() {
+            try {
+                // Load products
+                const productsSnapshot = await db.collection('products').get();
+                const totalProducts = productsSnapshot.size;
+                const inStockProducts = productsSnapshot.docs.filter(doc => {
+                    const data = doc.data();
+                    return (data.inStock === true && data.stock > 0) || data.stock > 0;
+                }).length;
+                
+                document.getElementById('totalProducts').textContent = totalProducts;
+                document.getElementById('inStockProducts').textContent = inStockProducts;
+                
+                // Load orders
+                const ordersSnapshot = await db.collection('orders').get();
+                const totalOrders = ordersSnapshot.size;
+                const pendingOrders = ordersSnapshot.docs.filter(doc => {
+                    const data = doc.data();
+                    return data.status === 'pending' || data.status === 'pending_payment';
+                }).length;
+                
+                document.getElementById('totalOrders').textContent = totalOrders;
+                document.getElementById('pendingOrders').textContent = pendingOrders;
+                document.getElementById('pendingOrdersBadge').textContent = pendingOrders;
+                
+                // Load recent orders
+                await loadRecentOrders();
+                
+            } catch (error) {
+                console.error("Error loading dashboard data:", error);
+                showMessage("Error loading dashboard data", "error");
+            }
+        }
+        
+        async function loadRecentOrders() {
+            try {
+                const querySnapshot = await db.collection('orders')
+                    .orderBy('createdAt', 'desc')
+                    .limit(10)
+                    .get();
+                
+                const tableBody = document.getElementById('recentOrdersTable');
+                tableBody.innerHTML = '';
+                
+                if (querySnapshot.empty) {
+                    tableBody.innerHTML = `
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 40px;">
+                                <i class="fas fa-shopping-cart" style="font-size: 48px; color: #cbd5e1; margin-bottom: 16px; display: block;"></i>
+                                No orders found
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+                
+                querySnapshot.forEach(doc => {
+                    const order = doc.data();
+                    const orderId = order.orderId || doc.id.substring(0, 8);
+                    const statusColor = getStatusColor(order.status);
+                    
+                    const row = `
+                        <tr>
+                            <td><strong>#${orderId}</strong></td>
+                            <td>
+                                <div>
+                                    <strong>${order.userName || order.userEmail || 'Customer'}</strong>
+                                    <small style="display: block; color: #64748b; font-size: 12px;">
+                                        ${order.userEmail || ''}
+                                    </small>
+                                </div>
+                            </td>
+                            <td>${formatDate(order.createdAt)}</td>
+                            <td>${formatCurrency(order.total)}</td>
+                            <td>
+                                <span class="status-badge" style="background: ${statusColor}15; color: ${statusColor};">
+                                    ${order.status || 'pending'}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="orders.html?order=${doc.id}" class="btn-sm btn-outline">
+                                    <i class="fas fa-eye"></i> View
+                                </a>
+                            </td>
+                        </tr>
+                    `;
+                    tableBody.innerHTML += row;
+                });
+                
+            } catch (error) {
+                console.error("Error loading recent orders:", error);
+                document.getElementById('recentOrdersTable').innerHTML = `
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: #ef4444; padding: 40px;">
+                            Error loading orders
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', loadDashboardData);
+    </script>
+</body>
+</html>
